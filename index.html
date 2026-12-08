@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>북부 초등 전보 지망 작성기</title>
+<meta name="claude:search" content="부산 북부교육지원청 초등교사 전보 1~10지망을 고르고 순서를 정하는 작성 도구입니다. 학교 목록에서 급지·구·TO로 걸러 지망 칸에 넣고, 끌어서 순서를 바꾸고, 학교별 메모를 남깁니다. 지망안 A·B·C를 비교하고 작은 학교 위치도에서 고른 학교를 보고, 지망안을 JSON 프로젝트 파일로 저장·불러옵니다. 전보 내신서 지망 순위표, 희망 학교 리스트.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: 전보 지원서 옆에 펴 두는 작업 메모 — 담백하게, 순위 숫자는 크게
+   IDEA: 내신서의 지망 순위 칸 10줄 — 학교 핀 색(급지)과 TO를 그대로 옮겨 적은 카드
+   PICTURE: 1~10 순위 칸(큰 순위 숫자) + 고른 학교에 번호가 찍히는 작은 위치도
+   COLOUR and TYPE: 흰 바탕 먹색 글자, 급지 4색(파랑·청록·노랑·빨강), IBM Plex Sans KR
+   LAYOUT: 제목·요약 → 왼쪽 지망 10칸 / 오른쪽 학교 고르기(필터·목록·위치도) → 점검·규정 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#14181f,#e8ebee);--mute:light-dark(#5b6470,#9aa3ad);--line:light-dark(#e2e5e9,#2b3037);--soft:light-dark(#f3f5f7,#1a1e23);--accent:light-dark(#0c5b7c,#7cc4e4);--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.band{padding:clamp(22px,3.5vw,44px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.12;text-wrap:balance;margin:0}h2{font-size:clamp(20px,2.4vw,26px)}
+.note{font-size:13px;color:var(--mute)}.scroll{overflow-x:auto}
+.sw{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--c);color:var(--t);font-size:12px;font-weight:700;flex:none;font-style:normal}
+button,select,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,[draggable]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="band hd">
+<style>
+.hd{border-bottom:1px solid var(--line);padding-bottom:20px}
+.kick{font-size:14px;color:var(--mute);margin-bottom:10px}
+.hd h1{font-size:clamp(28px,4.2vw,44px);font-weight:700;letter-spacing:-.015em}
+.hrow{display:flex;flex-wrap:wrap;align-items:end;gap:14px 22px;margin-top:18px}
+.fld{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.fld select{min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-width:220px}
+.plans{display:flex;gap:6px}.plans button{min-height:44px;min-width:56px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--bg);cursor:pointer;font-weight:600}
+.plans button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.plans small{font-weight:400;opacity:.75;margin-left:4px}
+</style>
+<div class="wrap">
+<div class="kick">부산광역시북부교육지원청 · 2027.3.1.자 초등교사 전보 기초자료(2026.12.7. 기준) · 초등일반 68교</div>
+<h1>1~10지망 작성기</h1>
+<div class="hrow">
+<label class="fld">현재 근무교(북부 관내일 때)<select id="cur"><option value="">관외 또는 선택 안 함</option></select></label>
+<div class="fld">지망안<div class="plans" id="plans"></div></div>
+</div>
+</div>
+</header>
+
+<main class="band">
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.sh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:12px}.sh p{margin:0;color:var(--mute);font-size:14px}
+/* 지망 칸 */
+.slots{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.slot{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:12px 4px 12px 0;border-bottom:1px solid var(--line);background:var(--bg)}
+.slot .rk{font-size:30px;font-weight:700;line-height:1;text-align:right;font-variant-numeric:tabular-nums;padding-top:4px}
+.slot .rk small{display:block;font-size:12px;font-weight:500;color:var(--mute);margin-top:2px}
+.slot.empty .rk{color:var(--line)}.slot.empty .bd{color:var(--mute);font-size:14px;padding-top:8px}
+.slot.drag{opacity:.4}.slot.over{box-shadow:inset 0 3px 0 var(--accent)}
+.slot[draggable=true]{cursor:grab}
+.bd .t{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}.bd .t b{font-size:19px}
+.bd .to{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}.bd .to.mu{color:var(--warn)}
+.bd .meta{font-size:13px;color:var(--mute);margin-top:3px}
+.bd .fl{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--ink)}
+.bd .wn{font-size:13px;color:var(--warn);margin-top:3px;font-weight:600}
+.bd input{width:100%;margin-top:8px;min-height:40px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.ops{display:flex;gap:4px}.ops button{width:40px;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-size:16px;line-height:1}
+.ops button:disabled{opacity:.3;cursor:default}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--ink);border-radius:8px;background:var(--bg);cursor:pointer;font-weight:600;font-size:15px}
+.btn.pri{background:var(--ink);color:var(--bg)}.btn.ghost{border-color:var(--line);font-weight:500}
+.msg{font-size:14px;color:var(--accent)}
+.ask{display:none;align-items:center;gap:8px;font-size:14px}.ask.on{display:inline-flex}
+</style>
+<div class="wrap grid">
+
+<section aria-labelledby="h-slots">
+<div class="sh"><h2 id="h-slots">지망 순위</h2><p>끌어서 또는 ↑↓로 순서 변경 · 메모는 자동 저장</p></div>
+<ol class="slots" id="slots"></ol>
+<div class="acts">
+<button class="btn pri" id="copy" type="button">지망 목록 복사</button>
+<button class="btn" id="save" type="button">프로젝트 파일 저장</button>
+<label class="btn ghost" style="display:inline-flex;align-items:center" for="load">파일 불러오기</label><input id="load" type="file" accept=".json,application/json" hidden>
+<button class="btn ghost" id="undo" type="button" disabled>되돌리기</button>
+<button class="btn ghost" id="clear" type="button">이 안 비우기</button>
+<span class="ask" id="ask">정말 비울까요? <button class="btn" id="yes" type="button">비우기</button><button class="btn ghost" id="no" type="button">취소</button></span>
+<span class="msg" id="msg" role="status"></span>
+</div>
+<p class="note">작업은 이 브라우저에 자동 저장됩니다. ‘프로젝트 파일 저장’은 현재 근무교·A·B·C안·메모를 .json 파일 하나로 내려받고, ‘파일 불러오기’로 다른 기기에서 이어 씁니다.</p>
+<div id="dl" hidden><p class="note">이 화면에서는 내려받기가 막혀 있을 수 있습니다. 아래 내용을 복사해 메모장에 붙이고 <b>.json</b>으로 저장하세요.</p><textarea id="dlt" rows="6" style="width:100%;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--soft)"></textarea></div>
+</section>
+
+<section aria-labelledby="h-pick">
+<style>
+.flt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px 0 8px;border:1px solid var(--line);border-radius:20px;background:var(--bg);cursor:pointer;font-size:14px}
+.chip[aria-pressed=false]{opacity:.45}.chip[aria-pressed=false] .sw{background:transparent;color:var(--mute);box-shadow:inset 0 0 0 2px var(--c)}
+.tab{min-height:40px;padding:0 13px;border:1px solid var(--line);border-radius:20px;background:var(--bg);cursor:pointer;font-size:14px}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.flt input[type=search],.flt select{min-height:40px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.flt input[type=search]{width:min(180px,100%)}
+.tog{display:inline-flex;align-items:center;gap:6px;font-size:14px;min-height:40px;cursor:pointer}.tog input{width:18px;height:18px}
+.list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;max-height:min(62vh,620px);overflow:auto}
+.it{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:9px 10px 9px 12px;border-bottom:1px solid var(--line)}
+.it:last-child{border-bottom:0}.it.cur{background:var(--soft)}
+.it .nm{font-weight:600}.it small{display:block;color:var(--mute);font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it b{font-size:18px;font-variant-numeric:tabular-nums;min-width:2.2em;text-align:right}.it b.mu{color:var(--mute);font-weight:500;font-size:14px}
+.add{min-width:64px;min-height:40px;border:1px solid var(--ink);border-radius:8px;background:var(--bg);cursor:pointer;font-size:14px;font-weight:600}
+.add.in{background:var(--ink);color:var(--bg)}.add:disabled{opacity:.35;cursor:default}
+.cnt{font-size:13px;color:var(--mute);margin:6px 0 0}
+.mapw{margin-top:18px}.mapw h3{font-size:17px;margin-bottom:6px}
+.mapbox{position:relative;border:1px solid var(--line);border-radius:10px;background:light-dark(#eef3f5,#171c21);aspect-ratio:376/470;max-height:560px;margin-inline:auto}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%}
+.mapbox .d{cursor:pointer}.mapbox text{font-family:inherit;pointer-events:none}
+</style>
+<div class="sh"><h2 id="h-pick">학교 고르기</h2><p>‘추가’를 누르면 빈 순위 칸에 차례로 들어갑니다</p></div>
+<div class="flt" id="gch"></div>
+<div class="flt">
+<button class="tab" data-gu="전체" aria-pressed="true" type="button">전체</button><button class="tab" data-gu="북구" aria-pressed="false" type="button">북구</button><button class="tab" data-gu="사상구" aria-pressed="false" type="button">사상구</button><button class="tab" data-gu="강서구" aria-pressed="false" type="button">강서구</button>
+</div>
+<div class="flt">
+<input id="q" type="search" placeholder="학교명·지정 검색" aria-label="학교 검색">
+<select id="sort" aria-label="정렬"><option value="to">TO 많은 순</option><option value="name">학교명 순</option><option value="grade">급지 순</option></select>
+<label class="tog"><input type="checkbox" id="only" checked> TO 있는 학교만</label>
+</div>
+<ul class="list" id="list"></ul>
+<p class="cnt" id="cnt"></p>
+<div class="mapw"><h3>위치도</h3><p class="note" style="margin:0 0 8px">점 색은 급지, 숫자는 내 지망 순위. 점을 누르면 추가·빼기가 됩니다.</p><div class="mapbox"><svg id="map" viewBox="0 0 376 470" role="img" aria-label="북부 관내 초등학교 위치와 고른 지망 순위"></svg></div></div>
+</section>
+</div>
+</main>
+
+<section class="band" id="check" style="background:var(--soft)">
+<style>
+.ck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+@media(max-width:860px){.ck{grid-template-columns:minmax(0,1fr)}}
+.fg{border-top:3px solid var(--ink);padding-top:10px}.fg b{display:block;font-size:clamp(28px,3.6vw,40px);line-height:1;font-variant-numeric:tabular-nums}.fg span{font-size:14px;color:var(--mute)}
+.gbar{display:flex;gap:2px;height:14px;margin:10px 0 6px;background:var(--line);border-radius:4px}.gbar i{border-radius:4px;background:var(--c)}
+.gleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}.gleg span{display:inline-flex;align-items:center;gap:5px}.gleg .sw{width:18px;height:18px;font-size:10px}
+.wl{margin:8px 0 0;padding-left:18px;font-size:14px}.wl li{margin-bottom:4px}.wl .ok{color:var(--mute);list-style:none;margin-left:-18px}
+table{border-collapse:collapse;width:100%}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:14px;vertical-align:top}th{color:var(--mute);font-weight:600;font-size:13px}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+<div class="wrap">
+<h2>지망안 점검</h2>
+<div class="ck" style="margin-top:16px">
+<div class="fg"><b id="k-n">0/10</b><span>채운 지망</span><div class="gbar" id="k-bar"></div><div class="gleg" id="k-leg"></div></div>
+<div class="fg"><b id="k-to">0</b><span>고른 학교 TO 합(전입 가능 인원 G)</span><ul class="wl" id="k-warn"></ul></div>
+<div class="fg"><b id="k-cmp">–</b><span>지망안 A·B·C 비교</span><div class="scroll"><table><thead><tr><th>안</th><th class="n">채움</th><th class="n">TO 합</th><th>1지망</th></tr></thead><tbody id="k-plans"></tbody></table></div></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="rules">
+<style>#rules td:first-child{font-weight:600;white-space:nowrap}#rules td:last-child{font-size:12px;color:var(--mute)}</style>
+<div class="wrap">
+<h2>지망 고를 때 같이 볼 규정</h2>
+<p class="note" style="max-width:70ch">‘2025학년도 유·초등교원 인사관리세부기준(2024.8.)’과 기초자료에서 옮겼습니다. 2027.3.1.자 전보 계획 공문으로 마지막 확인이 필요하고, 숫자는 모두 2026.12.7. 기준 예정치입니다.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>항목</th><th>내용</th><th>근거</th></tr></thead><tbody>
+<tr><td>TO(G)</td><td>일반 전보로 들어갈 수 있는 자리. 초빙 예정·영어전담 특례 인원은 이미 빠졌고, 타시도 전출·청간전보·명퇴가 확정되면 늘 수 있습니다(학교 카드의 ‘추후 변동’).</td><td>기초자료</td></tr>
+<tr><td>다음 전보 연한</td><td>가·나급지 4년 이상, 다·라급지 3년 이상 근무해야 다음 정기전보 대상.</td><td>세부기준 제8조①</td></tr>
+<tr><td>급지점</td><td>1년: 가 2 · 나 4 · 다 7 · 라 8 / 3년: 가 6 · 나 12 · 다 21 · 라 24 / 4년: 가 8 · 나 16. 다·라급지 근무가 다음 전보 점수에 유리.</td><td>세부기준 제9조②</td></tr>
+<tr><td>가→가 특례 금지</td><td>가급지에서 가급지로의 전보특례는 2023.3.1. 전보자부터 금지.</td><td>세부기준 제12조</td></tr>
+<tr><td>신설·증설교</td><td>강서(+18학급)·대저중앙(+8)·명문은 전입 규모가 크고 학년·업무 세팅 부담이 있음.</td><td>기초자료</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<footer class="band" style="border-top:1px solid var(--line);font-size:13px;color:var(--mute)"><div class="wrap">자료: 참고자료_2027.3.1.자_초등교사_전보_기초_자료(북부)_2026.12.7.기준 ‘초등일반’ 시트, 북부교육지원청 초빙·전보특례 공고(2026.11.), 학교 좌표 전국초중등학교위치표준데이터. 이 도구는 지망을 정리하는 메모장이며, 실제 제출은 공식 시스템과 서식으로 하세요.</div></footer>
+
+<script>
+{
+// [학교, 구, 급지, 위도, 경도, TO, 학급26, 학급27, 초빙, 영어특례, 교장, 부장전보, 만55↑, 추후변동, 생활권]
+const R=[["가락","강서구","라",35.19634,128.89527,"휴교",5,null,0,0,"전보","2(교무,교육과정)",0,"","garak"],["감전","사상구","다",35.15575,128.98868,-1,11,10,0,0,"","1(문화예술)",0,"타시도 전출 1, 청간전보 1","gamjeon"],["강서","강서구","나",35.14899,128.91879,14,34,52,3,1,"","",0,"타시도 전출 1","eco"],["구남","북구","나",35.20029,128.99357,5,18,18,1,1,"","2(교무,학폭)",1,"타시도 파견 1, 청간전보 1","gupo"],["구포","북구","나",35.20272,129.0007,8,29,29,4,0,"","4(다행복)",1,"청간전보 1","gupo"],["구학","사상구","다",35.13776,128.99221,5,17,16,0,1,"","1(세계문화)",0,"청간전보 1","hakjang"],["금곡","북구","나",35.26182,129.01705,1,13,12,1,0,"","",0,"","geumgok"],["금명","북구","가",35.24172,129.011,5,19,17,2,0,"","4(체육,학습,정보,교육)",0,"","geumgok"],["금창","북구","다",35.26569,129.01975,2,8,7,1,0,"","2(교무,생활)",0,"","geumgok"],["남명","강서구","나",35.08404,128.91059,4,31,30,2,0,"","3(체육,정보,문화예술)",2,"타시도 파견 2","myeongji"],["녹명","강서구","라",35.11484,128.88639,3,6,6,0,0,"","2(교육과정,안전생활)",0,"","noksan"],["녹산","강서구","라",35.15148,128.83711,9,45,43,4,0,"","5(교무,안전,인성,정보,6학년)",2,"","jisa"],["대사","강서구","다",35.22042,128.93855,0,3,3,1,0,"","1(교무)",0,"","daejeo1"],["대상","강서구","다",35.21412,128.98025,0,6,6,0,0,"","",1,"","daejeo1"],["대저","강서구","다",35.2161,128.95531,1,5,5,0,1,"","",0,"청간전보 1","daejeo1"],["대저중앙","강서구","나",35.14242,128.91622,10,47,55,0,0,"","",2,"타시도 파견 1, 청간전보 4, 명퇴 1","eco"],["대천리","북구","나",35.24241,129.02264,1,10,8,0,0,"","",2,"","hwamyeong"],["덕두","강서구","다",35.17565,128.95587,0,12,12,1,0,"정퇴","1(교육과정)",0,"타시도 전출 1","daejeo2"],["덕상","사상구","나",35.17473,128.99065,1,17,16,1,0,"","3(교육과정,학폭,생활)",2,"","deokpo"],["덕성","북구","나",35.21322,129.00799,1,18,18,1,1,"","1(문화예술)",0,"타시도 전출 1, 청간전보 1","deokcheon"],["덕양","북구","가",35.2093,129.02309,0,15,14,0,0,"","1(정보)",0,"타시도 파견 1, 청간전보 2","mandeok"],["덕천","북구","다",35.20844,129.00678,1,6,6,0,0,"","1(생활)",0,"","gupo"],["덕포","사상구","다",35.17393,128.98603,4,9,9,0,0,"전보","2(정보,학폭)",0,"타시도 전출 1, 청간전보 1","deokpo"],["동궁","사상구","나",35.12346,128.97481,5,22,19,1,0,"","3(6학년,체육,교육과정)",0,"","eomgung"],["동주","사상구","나",35.14713,129.00556,1,19,17,1,1,"","2(정보,교육과정)",2,"","jurye"],["만덕","북구","나",35.21504,129.02885,2,19,19,1,1,"","4(교무,생활안전,정보과학,문화예술)",1,"","mandeok"],["명덕","북구","가",35.22546,129.01181,0,27,25,0,1,"","",3,"타시도 전출 1, 청간전보 3, 명퇴 3","hwamyeong"],["명문","강서구","나",35.09979,128.91391,15,49,51,1,0,"전보","5(교무,안전,입학,교육과정,학습평가,정보)",4,"타시도 전출 1, 청간전보 3, 명퇴 1","myeongji"],["명원","강서구","나",35.09413,128.91494,2,54,50,0,0,"","2(교무,학폭예방)",4,"타시도 전출 1, 청간전보 1, 명퇴 1","myeongji"],["명일","강서구","나",35.10952,128.9227,9,39,36,1,0,"","4(과학,생활,정보,안전)",3,"타시도 전출 2, 명퇴 1","myeongji"],["명지","강서구","나",35.10226,128.92414,11,55,52,1,1,"전보","3(학력,과학,방과후)",3,"타시도 전출 3, 청간전보 2","myeongji"],["명진","북구","가",35.23856,129.01044,3,24,22,0,0,"","4(교무,생활,문화예술,정보)",0,"","hwamyeong"],["명호","강서구","나",35.08527,128.90041,3,51,48,1,0,"","4(교무,학폭예방,입학기획,과학)",10,"타시도 전출 1, 청간전보 2","myeongji"],["모덕","사상구","나",35.1827,128.99194,1,24,22,0,0,"","1(생활)",2,"타시도 전출 1, 청간전보 1","mora"],["모동","사상구","라",35.18523,129.0019,"폐교",6,0,0,0,"전보","",0,"타시도 전출 1","mora"],["모라","사상구","다",35.19005,128.98643,2,8,7,1,0,"전보","3(교무,교육과정,학폭예방)",0,"","mora"],["모산","사상구","다",35.18572,128.99521,5,11,15,1,1,"","1(교무)",1,"","mora"],["배영","강서구","라",35.1502,128.94532,0,6,6,1,0,"","1(교무)",0,"타시도 파견 1","daejeo2"],["백산","북구","가",35.212,129.03275,1,22,21,1,0,"","2(학습,학폭)",1,"타시도 파견 1, 청간전보 2","mandeok"],["백양","북구","가",35.20774,129.03441,3,40,39,1,0,"변동","2(학습,체육)",3,"","mandeok"],["사상","사상구","다",35.16761,128.98284,5,18,18,1,0,"","2(학력,예술)",1,"타시도 전출 1, 청간전보 1","deokpo"],["삼덕","사상구","라",35.17417,128.97855,0,7,7,1,0,"","2(교무,교육과정)",1,"","deokpo"],["상학","북구","다",35.21868,129.04002,2,14,14,1,1,"","1(교무)",0,"","mandeok"],["서감","사상구","라",35.15782,128.98206,0,8,7,1,0,"","1(체육)",0,"청간전보 1","gamjeon"],["송정(북)","강서구","다",35.08536,128.8735,5,31,27,1,1,"","5(교무,교육과정,진로상담,학습지도,문화예술)",1,"타시도 파견 1","sinho"],["신금","북구","나",35.25087,129.0148,2,13,12,1,0,"","2(생활,체육)",0,"","geumgok"],["신덕","북구","나",35.20294,129.03258,1,11,9,0,0,"","2(생활,문화예술)",0,"청간전보 1","mandeok"],["신명","강서구","나",35.09523,128.92072,8,43,40,1,0,"","6(학년4,문화예술,체육)",0,"청간전보 1","myeongji"],["신천","북구","다",35.20038,129.0086,0,9,8,0,0,"","3(교육과정,평가,학폭)",0,"청간전보 1","gupo"],["신호","강서구","다",35.08197,128.87859,3,18,15,0,1,"정퇴","3(교무,생활안전,문화체육)",0,"타시도 파견 1","sinho"],["양덕","북구","다",35.2059,129.01189,4,8,7,0,0,"","2(교육과정,학폭)",0,"","deokcheon"],["양천","북구","다",35.20952,129.01932,0,7,6,1,0,"","1(학폭예방 및 학습지도)",0,"청간전보 1","deokcheon"],["엄궁","사상구","나",35.12919,128.9744,-1,24,22,0,0,"전보","1(교무)",0,"타시도 전출 1","eomgung"],["오션","강서구","나",35.0803,128.90707,9,40,36,2,0,"","6(1·3·6학년,학폭,학습,정보)",1,"타시도 전출 1, 청간전보 1, 명퇴 1","myeongji"],["와석","북구","가",35.2308,129.01742,1,23,22,0,0,"정퇴","1(학습)",1,"청간전보 1","hwamyeong"],["용수","북구","가",35.22914,129.00908,2,31,29,1,1,"","2(교육과정,정보교육)",8,"타시도 파견 1, 청간전보 1, 명퇴 1","hwamyeong"],["주감","사상구","나",35.15391,129.0015,10,27,27,0,0,"정퇴","1(교육과정)",0,"청간전보 1","jurye"],["주양","사상구","나",35.15368,129.01215,1,15,14,0,0,"","",0,"","jurye"],["주학","사상구","라",35.14607,129.01216,2,6,6,0,1,"","",0,"","jurye"],["창진","사상구","나",35.16617,128.97783,7,18,17,2,0,"","4(교육과정,생활,정보,영재)",0,"","gwaebeop"],["천가","강서구","라",35.05235,128.83127,2,6,6,0,0,"","",0,"","gadeok"],["포천","북구","다",35.19664,129.0091,0,16,15,1,1,"","3(교무,교육과정,체육)",0,"","gupo"],["학사","북구","가",35.23143,129.00807,3,19,17,0,0,"정퇴","",1,"타시도 전출 1, 타시도 파견 1, 명퇴 1","hwamyeong"],["학장","사상구","라",35.14615,128.98457,4,11,11,0,1,"전보","2(교무,교육과정)",1,"","hakjang"],["학진","사상구","나",35.13303,128.97514,3,18,16,1,0,"","2(교무,교육과정)",3,"","eomgung"],["화명","북구","나",35.24224,129.01807,5,25,24,3,0,"전보","3(다행복)",1,"","hwamyeong"],["화잠","북구","가",35.23593,129.01736,1,17,16,1,0,"","2(문화예술,과학)",3,"타시도 전출 2","hwamyeong"],["화정","북구","가",35.2182,129.00992,3,30,28,2,1,"","4(학폭,정보,학습,예술)",1,"청간전보 3","hwamyeong"]];
+const S=R.map(r=>({name:r[0],gu:r[1],grade:r[2],lat:r[3],lng:r[4],G:r[5],c26:r[6],c27:r[7],inv:r[8],sp:r[9],pr:r[10],heads:r[11],o55:r[12],later:r[13],home:r[14]}));
+const BY=Object.fromEntries(S.map(s=>[s.name,s]));
+const FL={동궁:'IB 월드스쿨·연구학교',화정:'IB 연구학교',상학:'연구학교',구포:'다행복자치',주양:'다행복자치',화명:'다행복나눔',오션:'다행복나눔',금창:'다행복나눔',구남:'교장공모제',배영:'농어촌 소규모',대사:'복식학급',삼덕:'한국어학급',양천:'교육실습협력',강서:'2026 개교',대저중앙:'2025 개교',명문:'2023 개교',가락:'2027 휴교',모동:'2027 폐교',감전:'괘법초 통합'};
+const H={hwamyeong:['화명','오피스텔 500/65 · 원룸 500/40'],geumgok:['금곡','오피스텔 1000/50'],gupo:['구포','오피스텔 500/30 · 원룸 300/30'],deokcheon:['덕천','오피스텔 500/34 · 원룸 300/25'],mandeok:['만덕','소형 아파트 3000/75'],mora:['모라','오피스텔 300/42'],deokpo:['덕포·삼락','오피스텔 1000/29 · 원룸 500/26'],gwaebeop:['괘법·사상역','오피스텔 500/60 · 원룸 300/40'],gamjeon:['감전','오피스텔 2000/47 · 원룸 200/33'],jurye:['주례','오피스텔 2000/50 · 원룸 300/30'],hakjang:['학장','오피스텔 300/48'],eomgung:['엄궁','소형 아파트 4000/60 · 원룸 200/35'],myeongji:['명지국제·오션시티','오피스텔 2000/99 · 원룸 500/45'],eco:['에코델타','84㎡ 신축 3000/110'],daejeo1:['대저','원룸 500/45'],daejeo2:['대저2동','소형 아파트 300/70 · 원룸 500/38'],sinho:['신호·송정','오피스텔 300/40 · 원룸 300/30'],noksan:['녹산·화전','오피스텔 300/40 · 원룸 200/30'],jisa:['지사','소형 아파트 1000/60 · 원룸 100/35'],gadeok:['가덕도','소형 전월세 드묾'],garak:['가락','소형 전월세 드묾']};
+const GC={가:'#257de0',나:'#00b894',다:'#f2a600',라:'#ec4647'},GT={가:'#fff',나:'#06281f',다:'#2a1c00',라:'#fff'};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isN=v=>typeof v==='number',tv=s=>isN(s.G)?s.G:-99,good=s=>isN(s.G)&&s.G>0;
+const sw=g=>`<span class="sw" style="--c:${GC[g]};--t:${GT[g]}">${esc(g)}</span>`;
+const PR=p=>!p?'':p==='전보'?'교장 전보':p==='정퇴'?'교장 정년퇴직':'교장 변동 표기';
+const dc=s=>{const d=(s.c27??0)-(s.c26??0);return `학급 ${s.c26??'–'}→${s.c27??'–'}${s.c27==null?'':' ('+(d>0?'+':'')+d+')'}`};
+
+// 상태
+const KEY='bukbu-jimang-v1',PL=['A','B','C'];
+let st={cur:'',plan:'A',plans:{A:[],B:[],C:[]}};
+try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&v.plans){st=Object.assign(st,v);for(const p of PL){st.plans[p]=(st.plans[p]||[]).filter(x=>x&&BY[x.n]).slice(0,10)}}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const picks=()=>st.plans[st.plan];
+let undoStack=null;const snap=()=>{undoStack=JSON.parse(JSON.stringify(picks()));document.getElementById('undo').disabled=false};
+const f={g:new Set(['가','나','다','라']),gu:'전체',q:'',sort:'to',only:true};
+
+function warnFor(s){
+ const w=[];
+ if(s.name===st.cur)w.push('현재 근무교입니다');
+ if(!isN(s.G))w.push('2027.3.1. '+s.G+' 표기 — 자리가 없습니다');
+ else if(s.G<=0)w.push('지금 TO '+s.G+' — 추후 변동이 없으면 들어갈 자리가 없습니다');
+ return w;
+}
+function renderSlots(){
+ const p=picks(),ol=document.getElementById('slots');let h='';
+ for(let i=0;i<10;i++){
+  const x=p[i];
+  if(!x){h+=`<li class="slot empty"><div class="rk">${i+1}<small>지망</small></div><div class="bd">비어 있음</div><div></div></li>`;continue}
+  const s=BY[x.n],w=warnFor(s),hm=H[s.home];
+  const info=[s.inv?'초빙 '+s.inv:'',s.sp?'영어전담 특례 1':'',PR(s.pr),s.heads?'부장 전보 '+s.heads:'',s.o55?'만55세↑ '+s.o55:''].filter(Boolean).join(' · ');
+  h+=`<li class="slot" draggable="true" data-i="${i}" tabindex="0" aria-label="${i+1}지망 ${esc(s.name)}초"><div class="rk">${i+1}<small>지망</small></div><div class="bd"><div class="t">${sw(s.grade)}<b>${esc(s.name)}초</b><span class="to ${good(s)?'':'mu'}">TO ${esc(s.G)}</span>${FL[s.name]?`<span class="fl">${esc(FL[s.name])}</span>`:''}</div><div class="meta">${esc(s.gu)} · ${esc(s.grade)}급지 · ${esc(dc(s))}${info?' · '+esc(info):''}</div><div class="meta">생활권 ${esc(hm[0])}: ${esc(hm[1])} <span style="opacity:.8">(보증금/월세, 만 원)</span>${s.later?' · 추후 변동: '+esc(s.later):''}</div>${w.map(t=>`<div class="wn">${esc(t)}</div>`).join('')}<input data-m="${i}" value="${esc(x.m||'')}" placeholder="메모 (출퇴근 시간, 들은 이야기 등)" aria-label="${i+1}지망 메모"></div><div class="ops"><button type="button" data-up="${i}" ${i===0?'disabled':''} aria-label="한 칸 위로">↑</button><button type="button" data-dn="${i}" ${i===p.length-1?'disabled':''} aria-label="한 칸 아래로">↓</button><button type="button" data-rm="${i}" aria-label="빼기">✕</button></div></li>`;
+ }
+ ol.innerHTML=h;
+}
+function listArr(){
+ return S.filter(s=>f.g.has(s.grade)&&(f.gu==='전체'||s.gu===f.gu)&&(!f.only||good(s))&&(!f.q||s.name.includes(f.q)||(FL[s.name]||'').includes(f.q)||H[s.home][0].includes(f.q)))
+ .sort({to:(a,b)=>tv(b)-tv(a)||a.name.localeCompare(b.name,'ko'),name:(a,b)=>a.name.localeCompare(b.name,'ko'),grade:(a,b)=>a.grade.localeCompare(b.grade,'ko')||tv(b)-tv(a)}[f.sort]);
+}
+function renderList(){
+ const p=picks(),rank=Object.fromEntries(p.map((x,i)=>[x.n,i+1])),arr=listArr(),full=p.length>=10;
+ document.getElementById('list').innerHTML=arr.map(s=>{const r=rank[s.name];return `<li class="it${s.name===st.cur?' cur':''}">${sw(s.grade)}<span class="nm">${esc(s.name)}${s.name===st.cur?' (현재)':''}<small>${esc(s.gu)} · ${esc(FL[s.name]||dc(s))} · ${esc(H[s.home][0])}</small></span><b class="${good(s)?'':'mu'}">${esc(s.G)}</b><button type="button" class="add${r?' in':''}" data-t="${esc(s.name)}" ${!r&&full?'disabled':''} aria-label="${esc(s.name)} ${r?r+'지망에서 빼기':'지망에 추가'}">${r?r+'지망 ✕':'추가'}</button></li>`}).join('')||'<li class="it" style="display:block;color:var(--mute)">조건에 맞는 학교가 없습니다</li>';
+ document.getElementById('cnt').textContent=`${arr.length}교 · TO 합 ${arr.reduce((t,s)=>t+(isN(s.G)?s.G:0),0)}명`+(full?' · 10지망이 다 찼습니다':'');
+}
+const X=lng=>(lng-128.815)*0.8177*2000+6,Y=lat=>(35.278-lat)*2000;
+function renderMap(){
+ const p=picks(),rank=Object.fromEntries(p.map((x,i)=>[x.n,i+1]));
+ const lab=[['북구',35.262,129.04],['사상구',35.112,128.99],['강서구',35.235,128.86]].map(([t,a,o])=>`<text x="${X(o)}" y="${Y(a)}" font-size="15" font-weight="700" fill="var(--mute)" text-anchor="middle">${t}</text>`).join('');
+ const dots=[...S].sort((a,b)=>(rank[a.name]?1:0)-(rank[b.name]?1:0)).map(s=>{const r=rank[s.name],x=X(s.lng).toFixed(1),y=Y(s.lat).toFixed(1);
+  return r?`<g class="d" data-t="${esc(s.name)}"><title>${esc(s.name)} ${r}지망 · TO ${esc(s.G)}</title><circle cx="${x}" cy="${y}" r="11" fill="${GC[s.grade]}" stroke="var(--ink)" stroke-width="2.5"/><text x="${x}" y="${(+y+4.2).toFixed(1)}" font-size="12" font-weight="700" text-anchor="middle" fill="${GT[s.grade]}">${r}</text></g>`
+  :`<g class="d" data-t="${esc(s.name)}"><title>${esc(s.name)} · TO ${esc(s.G)}</title><circle cx="${x}" cy="${y}" r="${good(s)?5:3.5}" fill="${good(s)?GC[s.grade]:'var(--bg)'}" stroke="${good(s)?'var(--bg)':GC[s.grade]}" stroke-width="1.5" opacity="${f.g.has(s.grade)?1:.25}"/></g>`}).join('');
+ document.getElementById('map').innerHTML=lab+dots;
+}
+function renderCheck(){
+ const p=picks().map(x=>BY[x.n]),cnt={가:0,나:0,다:0,라:0};p.forEach(s=>cnt[s.grade]++);
+ document.getElementById('k-n').textContent=p.length+'/10';
+ document.getElementById('k-bar').innerHTML=Object.entries(cnt).filter(e=>e[1]).map(([g,n])=>`<i style="--c:${GC[g]};flex:${n}"></i>`).join('');
+ document.getElementById('k-leg').innerHTML=Object.entries(cnt).map(([g,n])=>`<span>${sw(g)}${n}교</span>`).join('');
+ document.getElementById('k-to').textContent=p.reduce((t,s)=>t+(isN(s.G)?s.G:0),0);
+ const w=[];p.forEach((s,i)=>warnFor(s).forEach(t=>w.push(`${i+1}지망 ${s.name}: ${t}`)));
+ if(p.length&&p.length<10)w.push(`${10-p.length}칸이 비어 있습니다`);
+ const cg=BY[st.cur]?.grade;
+ if(cg==='가'&&cnt['가'])w.push('현재 가급지 → 가급지 지망이 있습니다. 전보특례로는 가→가가 금지(세부기준 제12조)이니 일반 전보 해당 여부를 확인하세요');
+ if(p.length&&!cnt['다']&&!cnt['라'])w.push('다·라급지가 없습니다. 다음 전보 급지점은 다·라가 더 큽니다(참고)');
+ document.getElementById('k-warn').innerHTML=(w.length?w.map(t=>`<li>${esc(t)}</li>`):['<li class="ok">걸리는 항목이 없습니다</li>']).join('');
+ document.getElementById('k-cmp').textContent=PL.filter(k=>st.plans[k].length).length+'개 안';
+ document.getElementById('k-plans').innerHTML=PL.map(k=>{const a=st.plans[k].map(x=>BY[x.n]);return `<tr${k===st.plan?' style="font-weight:700"':''}><td>${k}안</td><td class="n">${a.length}</td><td class="n">${a.reduce((t,s)=>t+(isN(s.G)?s.G:0),0)}</td><td>${a[0]?esc(a[0].name)+'초':'–'}</td></tr>`}).join('');
+}
+function renderPlans(){
+ document.getElementById('plans').innerHTML=PL.map(k=>`<button type="button" data-p="${k}" aria-pressed="${k===st.plan}">${k}안<small>${st.plans[k].length}</small></button>`).join('');
+}
+function all(){save();renderPlans();renderSlots();renderList();renderMap();renderCheck()}
+
+function toggle(n){
+ const p=picks(),i=p.findIndex(x=>x.n===n);snap();
+ if(i>=0){p.splice(i,1);say(n+'초를 뺐습니다')}
+ else if(p.length<10){p.push({n,m:''});say(n+'초를 '+p.length+'지망에 넣었습니다')}
+ else{say('10지망이 다 찼습니다. 하나를 빼고 넣으세요');return}
+ all();
+}
+function move(i,j){const p=picks();if(j<0||j>=p.length)return;snap();const [x]=p.splice(i,1);p.splice(j,0,x);all();const el=document.querySelector(`.slot[data-i="${j}"]`);if(el)el.focus()}
+let mt;function say(t){const m=document.getElementById('msg');m.textContent=t;clearTimeout(mt);mt=setTimeout(()=>m.textContent='',3500)}
+
+// 초기 UI
+document.getElementById('cur').innerHTML+=S.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko')).map(s=>`<option value="${esc(s.name)}">${esc(s.name)}초 (${esc(s.gu)} · ${esc(s.grade)}급지)</option>`).join('');
+document.getElementById('cur').value=st.cur||'';
+document.getElementById('gch').innerHTML='<span class="note">급지</span>'+['가','나','다','라'].map(g=>`<button type="button" class="chip" data-g="${g}" aria-pressed="true">${sw(g)}${g}급지</button>`).join('');
+
+document.getElementById('cur').addEventListener('change',e=>{st.cur=e.target.value;all()});
+document.getElementById('plans').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;st.plan=b.dataset.p;undoStack=null;document.getElementById('undo').disabled=true;all()});
+document.getElementById('gch').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=b.dataset.g,on=b.getAttribute('aria-pressed')==='true';if(on&&f.g.size===1)return;on?f.g.delete(g):f.g.add(g);b.setAttribute('aria-pressed',String(!on));renderList();renderMap()});
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{f.gu=b.dataset.gu;document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderList()}));
+document.getElementById('q').addEventListener('input',e=>{f.q=e.target.value.trim();renderList()});
+document.getElementById('sort').addEventListener('change',e=>{f.sort=e.target.value;renderList()});
+document.getElementById('only').addEventListener('change',e=>{f.only=e.target.checked;renderList()});
+document.getElementById('list').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)toggle(b.dataset.t)});
+document.getElementById('map').addEventListener('click',e=>{const g=e.target.closest('[data-t]');if(g)toggle(g.dataset.t)});
+
+const sl=document.getElementById('slots');
+sl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.up)move(+b.dataset.up,+b.dataset.up-1);else if(b.dataset.dn)move(+b.dataset.dn,+b.dataset.dn+1);
+ else if(b.dataset.rm){snap();const [x]=picks().splice(+b.dataset.rm,1);say(x.n+'초를 뺐습니다');all()}});
+sl.addEventListener('input',e=>{const i=e.target.dataset.m;if(i==null)return;picks()[+i].m=e.target.value;save()});
+sl.addEventListener('keydown',e=>{const li=e.target.closest('.slot[data-i]');if(!li||e.target!==li)return;const i=+li.dataset.i;
+ if(e.key==='ArrowUp'&&e.altKey){e.preventDefault();move(i,i-1)}else if(e.key==='ArrowDown'&&e.altKey){e.preventDefault();move(i,i+1)}});
+let from=null;
+sl.addEventListener('dragstart',e=>{const li=e.target.closest('.slot[data-i]');if(!li||e.target.tagName==='INPUT')return;from=+li.dataset.i;li.classList.add('drag');try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(from))}catch(_){}});
+sl.addEventListener('dragover',e=>{if(from==null)return;const li=e.target.closest('.slot');if(!li)return;e.preventDefault();sl.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));li.classList.add('over')});
+sl.addEventListener('dragend',()=>{from=null;sl.querySelectorAll('.drag,.over').forEach(x=>x.classList.remove('drag','over'))});
+sl.addEventListener('drop',e=>{if(from==null)return;e.preventDefault();const li=e.target.closest('.slot');let to=li?(li.dataset.i!=null?+li.dataset.i:picks().length-1):from;const f0=from;from=null;if(to!==f0)move(f0,to);else all()});
+
+document.getElementById('undo').addEventListener('click',()=>{if(!undoStack)return;st.plans[st.plan]=undoStack;undoStack=null;document.getElementById('undo').disabled=true;say('되돌렸습니다');all()});
+document.getElementById('clear').addEventListener('click',()=>{if(picks().length)document.getElementById('ask').classList.add('on')});
+document.getElementById('no').addEventListener('click',()=>document.getElementById('ask').classList.remove('on'));
+document.getElementById('yes').addEventListener('click',()=>{snap();st.plans[st.plan]=[];document.getElementById('ask').classList.remove('on');say(st.plan+'안을 비웠습니다');all()});
+let dlx=null;try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{dlx=d},()=>{})}catch(_){}
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`};
+document.getElementById('save').addEventListener('click',()=>{
+ const data={app:'bukbu-jimang',version:1,savedAt:new Date().toISOString(),data:'2027.3.1.자 북부 초등 전보 기초자료(2026.12.7. 기준)',cur:st.cur,plan:st.plan,plans:st.plans};
+ const txt=JSON.stringify(data,null,2),name=`전보지망_${stamp()}.json`;
+ if(dlx){dlx.save({filename:name,data:txt}).then(()=>say(name+' 저장'),()=>{document.getElementById('dlt').value=txt;document.getElementById('dl').hidden=false;say('저장이 취소되었거나 막혔습니다')});return}
+ try{const u=URL.createObjectURL(new Blob([txt],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);say(name+' 저장')}catch(_){}
+ const dl=document.getElementById('dl');document.getElementById('dlt').value=txt;dl.hidden=!(window.self!==window.top);
+});
+document.getElementById('load').addEventListener('change',async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{const v=JSON.parse(await file.text());if(v.app!=='bukbu-jimang'||!v.plans)throw 0;
+  snap();const miss=[];
+  for(const p of PL){st.plans[p]=(Array.isArray(v.plans[p])?v.plans[p]:[]).filter(x=>{const ok=x&&BY[x.n];if(x&&!ok)miss.push(x.n);return ok}).slice(0,10).map(x=>({n:String(x.n),m:String(x.m||'')}))}
+  st.cur=BY[v.cur]?v.cur:'';st.plan=PL.includes(v.plan)?v.plan:'A';document.getElementById('cur').value=st.cur;
+  all();say(file.name+' 불러옴'+(miss.length?' (없는 학교 제외: '+miss.join(', ')+')':''));
+ }catch(_){say('지망 작성기 프로젝트 파일이 아닙니다')}
+});
+document.getElementById('copy').addEventListener('click',async()=>{
+ const p=picks();if(!p.length){say('먼저 학교를 고르세요');return}
+ const t=`[${st.plan}안] 2027.3.1.자 북부 초등 전보 지망\n`+p.map((x,i)=>{const s=BY[x.n];return `${i+1}지망 ${s.name}초 (${s.gu}·${s.grade}급지·TO ${s.G})${x.m?' — '+x.m:''}`}).join('\n');
+ try{await navigator.clipboard.writeText(t);say('복사했습니다')}catch(_){say('복사가 막혀 있습니다. 아래 칸에서 직접 복사하세요');const ta=document.createElement('textarea');ta.value=t;ta.rows=11;ta.style.cssText='width:100%;margin-top:10px;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--soft)';document.getElementById('msg').after(ta);ta.select()}
+});
+all();
+}
+</script>
+</body>
+</html>
