@@ -7,6 +7,9 @@
 - 현재 근무교·TO 0 이하·휴교/폐교·가→가 지망 점검
 - **프로젝트 파일 저장/불러오기**(.json) — 다른 기기에서 이어 쓰기
 - 브라우저 자동 저장(localStorage)
+- A·B·C안 각각 또는 한꺼번에 인쇄
+
+버전별 변경 내용은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
 GitHub Pages: 저장소 Settings → Pages → Branch `main` / `(root)` 로 켜면 `https://klimbim12.github.io/bukbu-jimang/` 에서 열립니다.
 
